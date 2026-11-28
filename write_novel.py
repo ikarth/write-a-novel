@@ -264,14 +264,35 @@ toc, chapter_titles = generate_contents(generator, book_title = BOOK_TITLE)#, bo
 print("---")
 print(toc)
 print("---")
+chap_num = 0
+book_chapters = []
 for chap in chapter_titles:
     story_so_far = [toc + "\n\n---"]
-    chap_num = 0
     if not chap.startswith("ACT "):
         chap_num += 1
-        new_chapter_body = generate_chapter(chap, story_so_far, chapter_number=chap_num, book_title=BOOK_TITLE)
+        new_chapter_body = generate_chapter(chap, story_so_far, chapter_number=chap_num, book_title=BOOK_TITLE, chapter_wc_limit=7000)
         story_so_far += [new_chapter_body]
         print(new_chapter_body)
         print("--------------")
-        if chap_num > 3:
-            quit()
+        book_chapters += [
+            {
+                title: chap,
+                body: new_chapter_body
+            }
+        ]
+        # if chap_num > 3:
+        #     quit()
+    current_wc = sum(map(lambda x: count_words(x["body"]), book_chapters))
+    print(f"Current wordcount: {current_wc}")
+    if current_wc > 50000:
+        break
+
+novel_id = str(time.time())
+with open(f"output/novel_{novel_id}.txt", "w") as f:
+    f.write(toc)
+    f.write("\n\n* * *\n\n")
+    for ch in book_chapters:
+        f.write(ch["title"])
+        f.write("\n\n")
+        f.write(ch["body"])
+        f.write("\n\n")
