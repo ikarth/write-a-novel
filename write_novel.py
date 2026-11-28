@@ -4,6 +4,9 @@ import json
 import math
 import re
 from collections import OrderedDict
+from wordfilter import Wordfilter
+
+wordfilter = Wordfilter()
 
 # from src.evals.lm_scoring import load_model
 
@@ -60,7 +63,9 @@ def to_roman(num:int) -> str:
     return roman
 
 
-
+with open("badwords.txt", "r") as f:
+    data = f.load()
+    wordfilter.addWords(data.split("\n"))
 
 
 generator = pipeline("text-generation", model="ikarth/openpd-gpt2-v1")
@@ -99,7 +104,7 @@ def generate_titles(generator, inference_args=SHORT_INFERENCE_ARGS, prompt = "LI
         catalog_item = catalog[0]["generated_text"].partition("\n")[0].strip()
         if len(catalog_item) > 0:
             rejects = ["3.  4.  5.  6.  7.", "6.  7.", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
-            if any(map(lambda x: x in catalog_item, rejects)):
+            if any(map(lambda x: x in catalog_item, rejects)) or wordfilter.blacklisted(catalog_item):
                 pass
             else:
                 prompt += catalog_item + f"\n{i+2+highmark}. "
@@ -107,7 +112,7 @@ def generate_titles(generator, inference_args=SHORT_INFERENCE_ARGS, prompt = "LI
     return catalog_list
 
 def generate_contents(generator, book_title=None, num_of_chapters=7, num_of_acts=3, inference_args=SHORT_INFERENCE_ARGS):
-    accum = "   *** TABLE OF CONTENTS ***"
+    accum = "   *** TABLE OF CONTENTS ***\n"
     if isinstance(book_title, str):
         accum = book_title + "\n" + accum
     chapter_titles = []
@@ -116,6 +121,7 @@ def generate_contents(generator, book_title=None, num_of_chapters=7, num_of_acts
     #     accum += f"\n## ACT {to_roman(i+1)}"
     next_act_start = 999
     last_act = 0
+    chap_number = 1
     for n in range(num_of_chapters):
         if n >= next_act_start:
             accum += f"\n\nACT {to_roman(last_act+1)}\n"
@@ -125,7 +131,7 @@ def generate_contents(generator, book_title=None, num_of_chapters=7, num_of_acts
         keep_going = 0
         chap_title = ""
         while len(chap_title) < 2 and keep_going < 5:
-            chap_num = f"CHAPTER {to_roman(n+1)}"
+            chap_num = f"CHAPTER {to_roman(chap_number)}"
             chap_title = generator(accum + f"\n{chap_num}:", 
                 stop_sequence="\n", 
                 return_full_text = False,
@@ -135,6 +141,7 @@ def generate_contents(generator, book_title=None, num_of_chapters=7, num_of_acts
         if len(chap_title) >= 2:
             accum += f"\n{chap_num}: {chap_title}"
             chapter_titles += [chap_title]
+            chap_number += 1
     return accum, chapter_titles
         
 
@@ -191,7 +198,7 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
         letters = re.findall(r"[a-zA-Z]", next_para)
 
         rejects = ["[Illustration", "CHAPTER", "[Footnote", "_Page_", "    * _", "CHAP.", ".,.,", ".,,,.", ".,.", ",.", ".,", ",:", ":,"]
-        if len(letters) < 1 or any(map(lambda x: x in next_para, rejects)):
+        if len(letters) < 1 or any(map(lambda x: x in next_para, rejects)) or wordfilter.blacklisted(next_para):
             pass
         else:
             if "\n" == next_para or "\n\n" == next_para or next_para.endswith("\n"):
