@@ -6,6 +6,7 @@ import re
 from collections import OrderedDict
 from wordfilter import Wordfilter
 
+novel_id = time.time()
 wordfilter = Wordfilter()
 
 # from src.evals.lm_scoring import load_model
@@ -64,7 +65,7 @@ def to_roman(num:int) -> str:
 
 
 with open("badwords.txt", "r") as f:
-    data = f.load()
+    data = f.read()
     wordfilter.addWords(data.split("\n"))
 
 
@@ -112,7 +113,7 @@ def generate_titles(generator, inference_args=SHORT_INFERENCE_ARGS, prompt = "LI
     return catalog_list
 
 def generate_contents(generator, book_title=None, num_of_chapters=7, num_of_acts=3, inference_args=SHORT_INFERENCE_ARGS):
-    accum = "   *** TABLE OF CONTENTS ***\n"
+    accum = "\n\n*** TABLE OF CONTENTS ***\n"
     if isinstance(book_title, str):
         accum = book_title + "\n" + accum
     chapter_titles = []
@@ -145,7 +146,7 @@ def generate_contents(generator, book_title=None, num_of_chapters=7, num_of_acts
     return accum, chapter_titles
         
 
-def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, inference_args=BOOK_INFERENCE_ARGS, book_title:str="", intro_clause:str="O Muse, recount to me the causes", chapter_wc_limit:int=500, paragraph_wc_limit:int=250, debug=False):
+def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, inference_args=BOOK_INFERENCE_ARGS, book_title:str="", intro_clause:str="O Muse, recount to me the causes", chapter_wc_limit:int=500, paragraph_wc_limit:int=250, debug=False, temperature_baseline=0.5, max_para_in_chapter:int=35):
     chapter_start = f"CHAPTER {to_roman(chapter_number)}: {chapter_title}\n\n"
     print(f"[GENERATING {chapter_start}]")
     chapter_body = []
@@ -166,9 +167,13 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
     # intro = intro[0]["generated_text"].partition("\n")[0].strip()
     chapter_wc = 0
 
+    cur_temperature = temperature_baseline
+
+    stats = []
+
     keep_going = 0
     intro = ""
-    while chapter_wc < chapter_wc_limit and keep_going < 35:
+    while chapter_wc < chapter_wc_limit and keep_going < max_para_in_chapter:
         chapter_text = "".join(chapter_body)
         if debug:
             print("==========")
@@ -184,7 +189,9 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
             if len(prompt_paras) > 1:
                 prompt_text = "\n\n".join(prompt_paras[1:])
                 tokens = encoding.encode(prompt_text)
-                print(f"token length {len(tokens)}")        
+                print(f"token length {len(tokens)}")   
+
+        inference_args["temperature"] = cur_temperature     
 
         next_para = generator(prompt_text, 
                     stop_sequence="\n\n", 
@@ -197,9 +204,9 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
 
         letters = re.findall(r"[a-zA-Z]", next_para)
 
-        rejects = ["[Illustration", "CHAPTER", "[Footnote", "_Page_", "    * _", "CHAP.", ".,.,", ".,,,.", ".,.", ",.", ".,", ",:", ":,"]
+        rejects = ["[Illustration", "CHAPTER", "[Footnote", "_Page_", "    * _", "CHAP.", ".,.,", ".,,,.", ".,.", ",.", ".,", ",:", ":,", "[Sidenote", "[", "]"]
         if len(letters) < 1 or any(map(lambda x: x in next_para, rejects)) or wordfilter.blacklisted(next_para):
-            pass
+            cur_temperature += 0.1
         else:
             if "\n" == next_para or "\n\n" == next_para or next_para.endswith("\n"):
                 if len(chapter_body) > 2 and chapter_body[-2] != "\n":
@@ -228,12 +235,17 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
                             final_chunk = final_chunk.rpartition(".")
                             final_chunk = final_chunk[0] + final_chunk[1]
                             chapter_body[-1] = final_chunk
-
+                    stats += [{"temp": cur_temperature, "len": len(next_para)}]
+                    if cur_temperature > temperature_baseline:
+                        cur_temperature *= 0.9
+                else:
+                    cur_temperature += 0.1
 
                 
         keep_going += 1
         intro = ""
 
+    print(stats)
     return f"CHAPTER {to_roman(chapter_number)}: {chapter_title}\n\n" + "".join(chapter_body)
 
 
@@ -266,18 +278,19 @@ print(toc)
 print("---")
 chap_num = 0
 book_chapters = []
+current_wc = 0
 for chap in chapter_titles:
     story_so_far = [toc + "\n\n---"]
     if not chap.startswith("ACT "):
         chap_num += 1
-        new_chapter_body = generate_chapter(chap, story_so_far, chapter_number=chap_num, book_title=BOOK_TITLE, chapter_wc_limit=7000)
+        new_chapter_body = generate_chapter(chap, story_so_far, chapter_number=chap_num, book_title=BOOK_TITLE, chapter_wc_limit=9000, max_para_in_chapter=120)
         story_so_far += [new_chapter_body]
         print(new_chapter_body)
         print("--------------")
         book_chapters += [
             {
-                title: chap,
-                body: new_chapter_body
+                "title": chap,
+                "body": new_chapter_body
             }
         ]
         # if chap_num > 3:
@@ -287,12 +300,17 @@ for chap in chapter_titles:
     if current_wc > 50000:
         break
 
-novel_id = str(time.time())
-with open(f"output/novel_{novel_id}.txt", "w") as f:
+print(book_chapters)
+novel_id_inish = time.time()
+with open(f"output/novel_{str(novel_id)}.txt", "w") as f:
+    f.write(BOOK_TITLE)
+    f.write("\n\n")
     f.write(toc)
     f.write("\n\n* * *\n\n")
     for ch in book_chapters:
-        f.write(ch["title"])
-        f.write("\n\n")
+        #f.write(ch["title"])
+        #f.write("\n\n")
         f.write(ch["body"])
         f.write("\n\n")
+
+print(f"\n\nRunning time: {novel_id_inish - novel_id}, total wordcount: {current_wc}")
