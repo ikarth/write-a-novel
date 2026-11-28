@@ -13,8 +13,8 @@ import torch
 from transformers import pipeline
 import argparse
 
-# import tiktoken
-# enc = tiktoken.get_encoding('gpt2')
+import tiktoken
+encoding = tiktoken.get_encoding('gpt2')
 
 
 device = "cpu"
@@ -169,7 +169,17 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
             print("============")
             print(chapter_body)
             print("============")
-        next_para = generator(chapter_start + intro + chapter_text, 
+        prompt_text = chapter_start + intro + chapter_text
+        tokens = encoding.encode(prompt_text)
+        print(f"token length {len(tokens)}")
+        while len(tokens) > 768 and len(prompt_text) > 256:
+            prompt_paras = prompt_text.split("\n\n")
+            if len(prompt_paras) > 1:
+                prompt_text = "\n\n".join(prompt_paras[1:])
+                tokens = encoding.encode(prompt_text)
+                print(f"token length {len(tokens)}")        
+
+        next_para = generator(prompt_text, 
                     stop_sequence="\n\n", 
                     return_full_text = False,
                     **inference_args)
@@ -178,8 +188,10 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
         if debug:
             print(len(next_para))
 
-        rejects = ["[Illustration", "CHAPTER", "[Footnote", "_Page_", "    * _", "CHAP."]
-        if any(map(lambda x: x in next_para, rejects)):
+        letters = re.findall(r"[a-zA-Z]", next_para)
+
+        rejects = ["[Illustration", "CHAPTER", "[Footnote", "_Page_", "    * _", "CHAP.", ".,.,", ".,,,.", ".,.", ",.", ".,", ",:", ":,"]
+        if len(letters) < 1 or any(map(lambda x: x in next_para, rejects)):
             pass
         else:
             if "\n" == next_para or "\n\n" == next_para or next_para.endswith("\n"):
