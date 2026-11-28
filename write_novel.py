@@ -69,6 +69,26 @@ with open("badwords.txt", "r") as f:
     wordfilter.addWords(data.split("\n"))
 
 
+REJECT_LIST = [
+    "[Illustration", 
+    "CHAPTER", 
+    "PART ",
+    "[Footnote", 
+    "_Page_", 
+    "    * _", 
+    "CHAP.", 
+    ".,.,", 
+    ".,,,.", 
+    ".,.", 
+    ",.", 
+    ".,", 
+    ",:", 
+    ":,", 
+    "[Sidenote", 
+    "[", "]", 
+    "„"]
+
+
 generator = pipeline("text-generation", model="ikarth/openpd-gpt2-v1")
 
 SHORT_INFERENCE_ARGS = dict(
@@ -173,6 +193,7 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
 
     keep_going = 0
     intro = ""
+    prompt_start=0
     while chapter_wc < chapter_wc_limit and keep_going < max_para_in_chapter:
         chapter_text = "".join(chapter_body)
         if debug:
@@ -182,12 +203,15 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
             print(chapter_body)
             print("============")
         prompt_text = chapter_start + intro + chapter_text
+        prompt_paras = prompt_text.split("\n\n")
+        prompt_text = "\n\n".join(prompt_paras[prompt_start:])
         tokens = encoding.encode(prompt_text)
         print(f"token length {len(tokens)}")
         while len(tokens) > 768 and len(prompt_text) > 256:
             prompt_paras = prompt_text.split("\n\n")
             if len(prompt_paras) > 1:
-                prompt_text = "\n\n".join(prompt_paras[1:])
+                prompt_start += 1
+                prompt_text = "\n\n".join(prompt_paras[prompt_start:])
                 tokens = encoding.encode(prompt_text)
                 print(f"token length {len(tokens)}")   
 
@@ -204,7 +228,7 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
 
         letters = re.findall(r"[a-zA-Z]", next_para)
 
-        rejects = ["[Illustration", "CHAPTER", "[Footnote", "_Page_", "    * _", "CHAP.", ".,.,", ".,,,.", ".,.", ",.", ".,", ",:", ":,", "[Sidenote", "[", "]"]
+        rejects = REJECT_LIST
         if len(letters) < 1 or any(map(lambda x: x in next_para, rejects)) or wordfilter.blacklisted(next_para):
             cur_temperature += 0.1
         else:
