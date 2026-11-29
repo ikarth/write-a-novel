@@ -116,7 +116,7 @@ def generate_titles(generator, inference_args=SHORT_INFERENCE_ARGS, prompt = "LI
         for i, p in enumerate(prefill):
             prompt += f"{p}\n{i+2}. "
             highmark = i+2
-    for i in range(9):
+    for i in range(4):
         print(prompt)
         catalog = generator(prompt, 
                     # stop_sequence="\n", 
@@ -181,7 +181,7 @@ INTRO_CLAUSES = [
     "I shall never forget that night"
 ]
 
-def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, inference_args=BOOK_INFERENCE_ARGS, book_title:str="", intro_clause:str="", chapter_wc_limit:int=500, paragraph_wc_limit:int=250, debug=False, temperature_baseline=0.5, max_para_in_chapter:int=35):
+def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, inference_args=BOOK_INFERENCE_ARGS, book_title:str="", intro_clause:str="", chapter_wc_limit:int=500, paragraph_wc_limit:int=250, debug=False, temperature_baseline=0.5, max_para_in_chapter:int=35, toc_text:str=""):
     last_chapter = ""
     if len(story_so_far) > 1:
         last_chapter = story_so_far[-1]
@@ -190,15 +190,18 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
     chapter_body = []
     chapter_text = ""
     if chapter_number == 1:
-        if len(intro_clause):
+        if len(intro_clause) < 1:
             intro_clause = random.choice(INTRO_CLAUSES)
         chapter_body = [intro_clause]
         chapter_text = intro_clause
-    if len(book_title) > 1:
-        chapter_start = book_title + "\n\n" + chapter_start #+ "\n\n~~ * ~~\n\n"
+    
     if len(last_chapter) > 0:
-        chapter_start = "TITLE: " + book_title + "\n\n* * *\n\n\n" + extract_end(last_chapter) + "\n\n* * *\n\n\n" + chapter_start
-
+        chapter_start = "*** START OF THE PROJECT GUTENBERG EBOOK " + book_title + " ***\n\n* * *\n\n" + toc_text + "\n\n* * *\n\n" + extract_end(last_chapter) + "\n\n* * *\n\n\n" + chapter_start
+    else:
+        if len(book_title) > 1:
+            chapter_start = "*** START OF THE PROJECT GUTENBERG EBOOK " + book_title + " ***\n\n" + toc_text + "\n\n* * *\n\n" + chapter_start #+ "\n\n~~ * ~~\n\n"
+        else:
+            breakpoint()
     # intro = generator(chapter_start + "\n\nIN WHICH--", 
     #             stop_sequence="\n", 
     #             return_full_text = False,
@@ -227,13 +230,33 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
         prompt_text = "\n\n".join(prompt_paras[prompt_start:])
         tokens = encoding.encode(prompt_text)
         print(f"token length {len(tokens)}")
-        while len(tokens) > 768 or len(prompt_text) > 2048:
+        prompt_start = 0
+        initial_prompt_text = prompt_text
+        while len(tokens) > 512 and len(prompt_text) > 32:
             prompt_paras = prompt_text.split("\n\n")
-            if len(prompt_paras) > 1:
+            if len(prompt_paras) > 2:
                 prompt_start += 1
                 prompt_text = "\n\n".join(prompt_paras[prompt_start:])
-                tokens = encoding.encode(prompt_text)
-                print(f"token length {len(tokens)}")   
+                print(f"\t\t truncate to start at paragraph {prompt_start}")
+            else:
+                prompt_start = 0
+                if "\n" in prompt_text:
+                    prompt_paras = prompt_text.split("\n")
+                    prompt_text = "\n".join(prompt_paras[1:])
+                    print(f"\t\ttruncate paragraph to {len(prompt_text)}")
+                else:
+                    if len(prompt_text) > 256:
+                        prompt_text = prompt_text[256:]
+                        print(f"\t\ttruncate line to {len(prompt_text)}")
+            if len(prompt_text) < 256:
+                prompt_text = initial_prompt_text[-256:]
+            if len(prompt_text) < 32:
+                print("Prompt length ailure")
+                breakpoint()
+
+            tokens = encoding.encode(prompt_text)
+            print(f"token length {len(tokens)}")
+            
 
         inference_args["temperature"] = cur_temperature
 
@@ -260,7 +283,7 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
                 reject_reason = "BADWORD"
 
         with open(f"output/novel_prompts_{str(novel_id)}.jsonl", "a+") as f:
-            f.write(json.dumps({"prompt": prompt_text, "result": next_para, "reject": reject_reason}))
+            f.write(json.dumps({"reject": reject_reason, "prompt": prompt_text, "result": next_para}))
             f.write("\n")
         if debug:
             print(len(next_para))
@@ -282,6 +305,9 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
                 pass
             else:
                 if len(next_para.strip()) > 8 and (not next_para.startswith("CHAPTER ")) and (not ("[Illustration" in next_para)):
+                    next_para = re.sub(r'(\n) +\Z', r'\1', next_para)
+                    next_para = re.sub(r'\n{3,}\Z', '\n\n', next_para)
+
                     chapter_body += [intro + next_para]
                     chapter_text = "".join(chapter_body)
                     last_para = chapter_text.split("\n")[-1].strip()
@@ -331,7 +357,7 @@ print(BOOK_TITLE)
 
 BOOK_TITLE = BOOK_TITLE[-1]
 
-toc, chapter_titles = generate_contents(generator, book_title = BOOK_TITLE)#, book_title = "THE CONCLUSION OF THE REVOLUTION: A NOVEL")
+toc, chapter_titles = generate_contents(generator, book_title = BOOK_TITLE, num_of_chapters=3)#, book_title = "THE CONCLUSION OF THE REVOLUTION: A NOVEL")
 
 # toc = """*** TABLE OF CONTENTS ***
 
@@ -355,7 +381,13 @@ for chap in chapter_titles:
     story_so_far = [toc + "\n\n---"]
     if not chap.startswith("ACT "):
         chap_num += 1
-        new_chapter_body = generate_chapter(chap, story_so_far, chapter_number=chap_num, book_title=BOOK_TITLE, chapter_wc_limit=9000, max_para_in_chapter=120)
+        new_chapter_body = generate_chapter(
+            chap, story_so_far, 
+            chapter_number=chap_num, 
+            book_title=BOOK_TITLE, 
+            chapter_wc_limit=900, 
+            max_para_in_chapter=120,
+            toc_text= "CONTENTS\n\n" + toc.partition("CONTENTS")[2].strip())
         story_so_far += [new_chapter_body]
         print(new_chapter_body)
         print("--------------")
