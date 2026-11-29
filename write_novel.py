@@ -5,6 +5,7 @@ import math
 import re
 from collections import OrderedDict
 from wordfilter import Wordfilter
+import random
 
 novel_id = time.time()
 wordfilter = Wordfilter()
@@ -63,7 +64,7 @@ def to_roman(num:int) -> str:
                 num -= i
     return roman
 
-
+wordfilter.clearList()
 with open("badwords.txt", "r") as f:
     data = f.read()
     wordfilter.addWords(data.split("\n"))
@@ -135,7 +136,7 @@ def generate_titles(generator, inference_args=SHORT_INFERENCE_ARGS, prompt = "LI
 def generate_contents(generator, book_title=None, num_of_chapters=7, num_of_acts=3, inference_args=SHORT_INFERENCE_ARGS):
     accum = "\n\nCONTENTS\n"
     if isinstance(book_title, str):
-        accum = f"*** START OF THE PROJECT GUTENBERG EBOOK {book_title} ***" + "\n\n" + accum
+        accum = f"*** START OF THE PROJECT GUTENBERG EBOOK {book_title} ***" + "" + accum
     chapter_titles = []
     chapters_per_act = 1 + math.ceil(num_of_chapters / num_of_acts)
     # for i in range(num_of_acts):
@@ -165,14 +166,22 @@ def generate_contents(generator, book_title=None, num_of_chapters=7, num_of_acts
             chap_number += 1
     return accum, chapter_titles
 
-def extract_end(text:str, token_limit:int=256) -> str:
+def extract_end(text:str, token_limit:int=128) -> str:
     text_paras = text.split("\n\n")
     while count_words("\n\n".join(text_paras)):
         text_paras = text_paras[1:]
     return "\n\n".join(text_paras)
 
+INTRO_CLAUSES = [
+    "O Muse, recount to me the causes",
+    "When in the course",
+    "It was a bleak and rainy",
+    "The sign on the door read 'Mizzenmast Hill'",
+    "Dearest reader, it would shock you to know",
+    "I shall never forget that night"
+]
 
-def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, inference_args=BOOK_INFERENCE_ARGS, book_title:str="", intro_clause:str="O Muse, recount to me the causes", chapter_wc_limit:int=500, paragraph_wc_limit:int=250, debug=False, temperature_baseline=0.5, max_para_in_chapter:int=35):
+def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, inference_args=BOOK_INFERENCE_ARGS, book_title:str="", intro_clause:str="", chapter_wc_limit:int=500, paragraph_wc_limit:int=250, debug=False, temperature_baseline=0.5, max_para_in_chapter:int=35):
     last_chapter = ""
     if len(story_so_far) > 1:
         last_chapter = story_so_far[-1]
@@ -181,6 +190,8 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
     chapter_body = []
     chapter_text = ""
     if chapter_number == 1:
+        if len(intro_clause):
+            intro_clause = random.choice(INTRO_CLAUSES)
         chapter_body = [intro_clause]
         chapter_text = intro_clause
     if len(book_title) > 1:
@@ -216,7 +227,7 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
         prompt_text = "\n\n".join(prompt_paras[prompt_start:])
         tokens = encoding.encode(prompt_text)
         print(f"token length {len(tokens)}")
-        while len(tokens) > 768 and len(prompt_text) > 256:
+        while len(tokens) > 768 or len(prompt_text) > 2048:
             prompt_paras = prompt_text.split("\n\n")
             if len(prompt_paras) > 1:
                 prompt_start += 1
@@ -224,7 +235,11 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
                 tokens = encoding.encode(prompt_text)
                 print(f"token length {len(tokens)}")   
 
-        inference_args["temperature"] = cur_temperature     
+        inference_args["temperature"] = cur_temperature
+
+        if len(prompt_text) < 8:
+            print(f"PROMPT EMPTY: {prompt_text}")
+            breakpoint()
 
         next_para = generator(prompt_text, 
                     stop_sequence="\n\n", 
@@ -340,7 +355,7 @@ for chap in chapter_titles:
     story_so_far = [toc + "\n\n---"]
     if not chap.startswith("ACT "):
         chap_num += 1
-        new_chapter_body = generate_chapter(chap, story_so_far, chapter_number=chap_num, book_title=BOOK_TITLE, chapter_wc_limit=9000, max_para_in_chapter=120, book_chapters=book_chapters)
+        new_chapter_body = generate_chapter(chap, story_so_far, chapter_number=chap_num, book_title=BOOK_TITLE, chapter_wc_limit=9000, max_para_in_chapter=120)
         story_so_far += [new_chapter_body]
         print(new_chapter_body)
         print("--------------")
