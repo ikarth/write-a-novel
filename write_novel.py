@@ -186,6 +186,7 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
     if len(story_so_far) > 1:
         last_chapter = story_so_far[-1]
     chapter_start = f"CHAPTER {to_roman(chapter_number)}: {chapter_title}\n\n"
+    prompt_begin = chapter_start
     print(f"[GENERATING {chapter_start}]")
     chapter_body = []
     chapter_text = ""
@@ -200,9 +201,11 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
         if len(last_end) < 8:
             breakpoint()
         chapter_start = "*** START OF THE PROJECT GUTENBERG EBOOK " + book_title + " ***\n\n* * *\n\n"  + extract_end(last_chapter) + "\n\n* * *\n\n\n" + chapter_start
+        prompt_begin = "*** START OF THE PROJECT GUTENBERG EBOOK " + book_title + " ***\n\n* * *\n\n"
     else:
         if len(book_title) > 1:
             chapter_start = "*** START OF THE PROJECT GUTENBERG EBOOK " + book_title + " ***\n\n" + toc_text + "\n\n* * *\n\n" + chapter_start #+ "\n\n~~ * ~~\n\n"
+            prompt_begin = "*** START OF THE PROJECT GUTENBERG EBOOK " + book_title + " ***\n\n" + toc_text + "\n\n* * *\n\n"
         else:
             breakpoint()
     # intro = generator(chapter_start + "\n\nIN WHICH--", 
@@ -235,7 +238,7 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
         print(f"token length {len(tokens)}")
         prompt_start = 0
         initial_prompt_text = prompt_text
-        while len(tokens) > 512 and len(prompt_text) > 32:
+        while len(tokens) > 640 and len(prompt_text) > 32:
             prompt_paras = prompt_text.split("\n\n")
             if len(prompt_paras) > 2:
                 prompt_start += 1
@@ -259,7 +262,13 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
 
             tokens = encoding.encode(prompt_text)
             print(f"token length {len(tokens)}")
-            
+
+        if prompt_text.startswith("***"):
+            pass
+        else:
+            prompt_text = prompt_begin + prompt_text
+        prompt_text = re.sub(r'\n +\Z', '\n', prompt_text)
+        prompt_text = re.sub(r'\n{3,}\Z', '\n\n', prompt_text)            
 
         inference_args["temperature"] = cur_temperature
 
@@ -359,7 +368,7 @@ BOOK_TITLE = generate_titles(generator, prefill=["To Kill a Mockingbird", "The R
 print(BOOK_TITLE)
 
 BOOK_TITLE = BOOK_TITLE[-1]
-BOOK_TITLE = "Mizzenmast Hill's Daughter, Mizzenmast Hill"
+BOOK_TITLE = "Mizzenmast Hill's Daughter, Mizzenmast Hill: A Novel"
 
 toc, chapter_titles = generate_contents(generator, book_title = BOOK_TITLE, num_of_chapters=21)#, book_title = "THE CONCLUSION OF THE REVOLUTION: A NOVEL")
 
