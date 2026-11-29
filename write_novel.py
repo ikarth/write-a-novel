@@ -81,7 +81,7 @@ REJECT_LIST = [
     ".,,,.", 
     ".,.", 
     ",.", 
-    ".,", 
+    ",!", 
     ",:", 
     ":,", 
     "[Sidenote", 
@@ -135,7 +135,7 @@ def generate_titles(generator, inference_args=SHORT_INFERENCE_ARGS, prompt = "LI
 def generate_contents(generator, book_title=None, num_of_chapters=7, num_of_acts=3, inference_args=SHORT_INFERENCE_ARGS):
     accum = "\n\nCONTENTS\n"
     if isinstance(book_title, str):
-        accum = "*** START OF THE PROJECT GUTENBERG EBOOK {book_title} ***" + "\n\n" + accum
+        accum = f"*** START OF THE PROJECT GUTENBERG EBOOK {book_title} ***" + "\n\n" + accum
     chapter_titles = []
     chapters_per_act = 1 + math.ceil(num_of_chapters / num_of_acts)
     # for i in range(num_of_acts):
@@ -164,9 +164,18 @@ def generate_contents(generator, book_title=None, num_of_chapters=7, num_of_acts
             chapter_titles += [chap_title]
             chap_number += 1
     return accum, chapter_titles
-        
+
+def extract_end(text:str, token_limit:int=256) -> str:
+    text_paras = text.split("\n\n")
+    while count_words("\n\n".join(text_paras)):
+        text_paras = text_paras[1:]
+    return "\n\n".join(text_paras)
+
 
 def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, inference_args=BOOK_INFERENCE_ARGS, book_title:str="", intro_clause:str="O Muse, recount to me the causes", chapter_wc_limit:int=500, paragraph_wc_limit:int=250, debug=False, temperature_baseline=0.5, max_para_in_chapter:int=35):
+    last_chapter = ""
+    if len(story_so_far) > 1:
+        last_chapter = story_so_far[-1]
     chapter_start = f"CHAPTER {to_roman(chapter_number)}: {chapter_title}\n\n"
     print(f"[GENERATING {chapter_start}]")
     chapter_body = []
@@ -176,8 +185,8 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
         chapter_text = intro_clause
     if len(book_title) > 1:
         chapter_start = book_title + "\n\n" + chapter_start #+ "\n\n~~ * ~~\n\n"
-    if len(story_so_far) > 0:
-        chapter_start = "\n\n".join(story_so_far) + "\n\n" + chapter_start
+    if len(last_chapter) > 0:
+        chapter_start = "TITLE: " + book_title + "\n\n* * *\n\n\n" + extract_end(last_chapter) + "\n\n* * *\n\n\n" + chapter_start
 
     # intro = generator(chapter_start + "\n\nIN WHICH--", 
     #             stop_sequence="\n", 
@@ -223,10 +232,11 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
                     **inference_args)
         print(next_para)
         next_para = next_para[0]["generated_text"]
+        letters = re.findall(r"[a-zA-Z]", next_para)
+        rejects = REJECT_LIST
 
         reject_reason = None
         if len(letters) < 1 or any(map(lambda x: x in next_para, rejects)) or wordfilter.blacklisted(next_para):
-            print("REJECTION:")
             if len(letters) < 1:
                 reject_reason = "NO LETTERS"
             if any(map(lambda x: x in next_para, rejects)):
@@ -240,9 +250,6 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
         if debug:
             print(len(next_para))
 
-        letters = re.findall(r"[a-zA-Z]", next_para)
-
-        rejects = REJECT_LIST
         if len(letters) < 1 or any(map(lambda x: x in next_para, rejects)) or wordfilter.blacklisted(next_para):
             print("REJECTION:")
             if len(letters) < 1:
@@ -253,9 +260,11 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
                 print("BADWORD")
             cur_temperature += 0.03
         else:
-            if "\n" == next_para or "\n\n" == next_para or next_para.endswith("\n"):
-                if len(chapter_body) > 2 and chapter_body[-2] != "\n":
-                    chapter_body += [next_para]
+            # if next_para.endswith("\n") and len(chapter_body) > 2 and chapter_body[-2] != "\n":
+            #     # chapter_body += [next_para]
+            #     next_para = next_para.rstrip(next_para)
+            if "\n" == next_para or "\n\n" == next_para:
+                pass
             else:
                 if len(next_para.strip()) > 8 and (not next_para.startswith("CHAPTER ")) and (not ("[Illustration" in next_para)):
                     chapter_body += [intro + next_para]
@@ -331,7 +340,7 @@ for chap in chapter_titles:
     story_so_far = [toc + "\n\n---"]
     if not chap.startswith("ACT "):
         chap_num += 1
-        new_chapter_body = generate_chapter(chap, story_so_far, chapter_number=chap_num, book_title=BOOK_TITLE, chapter_wc_limit=9000, max_para_in_chapter=120)
+        new_chapter_body = generate_chapter(chap, story_so_far, chapter_number=chap_num, book_title=BOOK_TITLE, chapter_wc_limit=9000, max_para_in_chapter=120, book_chapters=book_chapters)
         story_so_far += [new_chapter_body]
         print(new_chapter_body)
         print("--------------")
