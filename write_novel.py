@@ -196,7 +196,10 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
         chapter_text = intro_clause
     
     if len(last_chapter) > 0:
-        chapter_start = "*** START OF THE PROJECT GUTENBERG EBOOK " + book_title + " ***\n\n* * *\n\n" + toc_text + "\n\n* * *\n\n" + extract_end(last_chapter) + "\n\n* * *\n\n\n" + chapter_start
+        last_end = extract_end(last_chapter)
+        if len(last_end) < 8:
+            breakpoint()
+        chapter_start = "*** START OF THE PROJECT GUTENBERG EBOOK " + book_title + " ***\n\n* * *\n\n"  + extract_end(last_chapter) + "\n\n* * *\n\n\n" + chapter_start
     else:
         if len(book_title) > 1:
             chapter_start = "*** START OF THE PROJECT GUTENBERG EBOOK " + book_title + " ***\n\n" + toc_text + "\n\n* * *\n\n" + chapter_start #+ "\n\n~~ * ~~\n\n"
@@ -356,8 +359,9 @@ BOOK_TITLE = generate_titles(generator, prefill=["To Kill a Mockingbird", "The R
 print(BOOK_TITLE)
 
 BOOK_TITLE = BOOK_TITLE[-1]
+BOOK_TITLE = "Mizzenmast Hill's Daughter, Mizzenmast Hill"
 
-toc, chapter_titles = generate_contents(generator, book_title = BOOK_TITLE, num_of_chapters=3)#, book_title = "THE CONCLUSION OF THE REVOLUTION: A NOVEL")
+toc, chapter_titles = generate_contents(generator, book_title = BOOK_TITLE, num_of_chapters=21)#, book_title = "THE CONCLUSION OF THE REVOLUTION: A NOVEL")
 
 # toc = """*** TABLE OF CONTENTS ***
 
@@ -385,7 +389,7 @@ for chap in chapter_titles:
             chap, story_so_far, 
             chapter_number=chap_num, 
             book_title=BOOK_TITLE, 
-            chapter_wc_limit=900, 
+            chapter_wc_limit=3000, 
             max_para_in_chapter=120,
             toc_text= "CONTENTS\n\n" + toc.partition("CONTENTS")[2].strip())
         story_so_far += [new_chapter_body]
