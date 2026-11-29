@@ -133,9 +133,9 @@ def generate_titles(generator, inference_args=SHORT_INFERENCE_ARGS, prompt = "LI
     return catalog_list
 
 def generate_contents(generator, book_title=None, num_of_chapters=7, num_of_acts=3, inference_args=SHORT_INFERENCE_ARGS):
-    accum = "\n\n*** TABLE OF CONTENTS ***\n"
+    accum = "\n\nCONTENTS\n"
     if isinstance(book_title, str):
-        accum = book_title + "\n" + accum
+        accum = "*** START OF THE PROJECT GUTENBERG EBOOK {book_title} ***" + "\n\n" + accum
     chapter_titles = []
     chapters_per_act = 1 + math.ceil(num_of_chapters / num_of_acts)
     # for i in range(num_of_acts):
@@ -153,7 +153,7 @@ def generate_contents(generator, book_title=None, num_of_chapters=7, num_of_acts
         chap_title = ""
         while len(chap_title) < 2 and keep_going < 5:
             chap_num = f"CHAPTER {to_roman(chap_number)}"
-            chap_title = generator(accum + f"\n{chap_num}:", 
+            chap_title = generator(accum + f"\n  {chap_num}:", 
                 stop_sequence="\n", 
                 return_full_text = False,
                 **inference_args)
@@ -223,6 +223,20 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
                     **inference_args)
         print(next_para)
         next_para = next_para[0]["generated_text"]
+
+        reject_reason = None
+        if len(letters) < 1 or any(map(lambda x: x in next_para, rejects)) or wordfilter.blacklisted(next_para):
+            print("REJECTION:")
+            if len(letters) < 1:
+                reject_reason = "NO LETTERS"
+            if any(map(lambda x: x in next_para, rejects)):
+                reject_reason = "MALORM"
+            if wordfilter.blacklisted(next_para):
+                reject_reason = "BADWORD"
+
+        with open(f"output/novel_prompts_{str(novel_id)}.jsonl", "a+") as f:
+            f.write(json.dumps({"prompt": prompt_text, "result": next_para, "reject": reject_reason}))
+            f.write("\n")
         if debug:
             print(len(next_para))
 
@@ -230,7 +244,14 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
 
         rejects = REJECT_LIST
         if len(letters) < 1 or any(map(lambda x: x in next_para, rejects)) or wordfilter.blacklisted(next_para):
-            cur_temperature += 0.1
+            print("REJECTION:")
+            if len(letters) < 1:
+                print("\tNO LETTERS")
+            if any(map(lambda x: x in next_para, rejects)):
+                print("\tMALORM")
+            if wordfilter.blacklisted(next_para):
+                print("BADWORD")
+            cur_temperature += 0.03
         else:
             if "\n" == next_para or "\n\n" == next_para or next_para.endswith("\n"):
                 if len(chapter_body) > 2 and chapter_body[-2] != "\n":
@@ -260,10 +281,13 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
                             final_chunk = final_chunk[0] + final_chunk[1]
                             chapter_body[-1] = final_chunk
                     stats += [{"temp": cur_temperature, "len": len(next_para)}]
+                    with open(f"output/novel_wip_{str(novel_id)}.jsonl", "a+") as f:
+                        f.write(json.dumps(stats))
+                        f.write("\n")
                     if cur_temperature > temperature_baseline:
                         cur_temperature *= 0.9
                 else:
-                    cur_temperature += 0.1
+                    cur_temperature += 0.0261
 
                 
         keep_going += 1
