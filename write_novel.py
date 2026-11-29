@@ -168,8 +168,10 @@ def generate_contents(generator, book_title=None, num_of_chapters=7, num_of_acts
 
 def extract_end(text:str, token_limit:int=128) -> str:
     text_paras = text.split("\n\n")
-    while count_words("\n\n".join(text_paras)):
+    while encoding.encode(count_words("\n\n".join(text_paras))) > token_limit and len(text_paras) > 0:
         text_paras = text_paras[1:]
+    if len(text_paras) < 1:
+        text_paras = [text[-256:]]
     return "\n\n".join(text_paras)
 
 INTRO_CLAUSES = [
@@ -203,9 +205,11 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
         chapter_start = "*** START OF THE PROJECT GUTENBERG EBOOK " + book_title + " ***\n\n* * *\n\n"  + extract_end(last_chapter) + "\n\n* * *\n\n\n" + chapter_start
         prompt_begin = "*** START OF THE PROJECT GUTENBERG EBOOK " + book_title + " ***\n\n* * *\n\n"
     else:
+        if chapter_number > 1:
+            breakpoint()
         if len(book_title) > 1:
             chapter_start = "*** START OF THE PROJECT GUTENBERG EBOOK " + book_title + " ***\n\n" + toc_text + "\n\n* * *\n\n" + chapter_start #+ "\n\n~~ * ~~\n\n"
-            prompt_begin = "*** START OF THE PROJECT GUTENBERG EBOOK " + book_title + " ***\n\n" + toc_text + "\n\n* * *\n\n"
+            prompt_begin = "*** START OF THE PROJECT GUTENBERG EBOOK " + book_title + " ***\n\n"
         else:
             breakpoint()
     # intro = generator(chapter_start + "\n\nIN WHICH--", 
@@ -238,7 +242,7 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
         print(f"token length {len(tokens)}")
         prompt_start = 0
         initial_prompt_text = prompt_text
-        while len(tokens) > 640 and len(prompt_text) > 32:
+        while len(tokens) > 512 and len(prompt_text) > 32:
             prompt_paras = prompt_text.split("\n\n")
             if len(prompt_paras) > 2:
                 prompt_start += 1
@@ -276,14 +280,23 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
             print(f"PROMPT EMPTY: {prompt_text}")
             breakpoint()
 
-        next_para = generator(prompt_text, 
-                    stop_sequence="\n\n", 
-                    return_full_text = False,
-                    **inference_args)
-        print(next_para)
+        try:
+            next_para = generator(prompt_text, 
+                        stop_sequence="\n\n", 
+                        return_full_text = False,
+                        **inference_args)
+        except IndexError:
+            next_para = generator(prompt_text[256:], 
+                        stop_sequence="\n\n", 
+                        return_full_text = False,
+                        **inference_args)
+        finally:
+            print(next_para)
+        
         next_para = next_para[0]["generated_text"]
         letters = re.findall(r"[a-zA-Z]", next_para)
         rejects = REJECT_LIST
+
 
         reject_reason = None
         if len(letters) < 1 or any(map(lambda x: x in next_para, rejects)) or wordfilter.blacklisted(next_para):
@@ -364,13 +377,13 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
 BOOK_TITLE = "THE CONCLUSION OF THE REVOLUTION: A NOVEL"
 
 
-BOOK_TITLE = generate_titles(generator, prefill=["To Kill a Mockingbird", "The Rise of Silas Lapham", "The Firm of Girdlestone (by Arthur Conan Doyle)", "The Sorrows of Satan; or, The Strange Experience of One Geoffrey Tempest, Millionaire (by Marie Corelli)", "McTeague: A Story of San Francisco", "A Week on the Concord and Merrimack Rivers"])
-print(BOOK_TITLE)
+#BOOK_TITLE = generate_titles(generator, prefill=["To Kill a Mockingbird", "The Rise of Silas Lapham", "The Firm of Girdlestone (by Arthur Conan Doyle)", "The Sorrows of Satan; or, The Strange Experience of One Geoffrey Tempest, Millionaire (by Marie Corelli)", "McTeague: A Story of San Francisco", "A Week on the Concord and Merrimack Rivers"])
+#print(BOOK_TITLE)
 
-BOOK_TITLE = BOOK_TITLE[-1]
+#BOOK_TITLE = BOOK_TITLE[-1]
 BOOK_TITLE = "Mizzenmast Hill's Daughter, Mizzenmast Hill: A Novel"
 
-toc, chapter_titles = generate_contents(generator, book_title = BOOK_TITLE, num_of_chapters=21)#, book_title = "THE CONCLUSION OF THE REVOLUTION: A NOVEL")
+toc, chapter_titles = generate_contents(generator, book_title = BOOK_TITLE, num_of_chapters=15)#, book_title = "THE CONCLUSION OF THE REVOLUTION: A NOVEL")
 
 # toc = """*** TABLE OF CONTENTS ***
 
