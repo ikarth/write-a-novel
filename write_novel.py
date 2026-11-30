@@ -166,6 +166,12 @@ def generate_contents(generator, book_title=None, num_of_chapters=7, num_of_acts
             chap_number += 1
     return accum, chapter_titles
 
+def clean_output(text:str) -> str:
+    text = re.sub(r'\n +', '\n', text)
+    text = re.sub(r'\n{3,}', '\n\n', text)
+    text = re.sub(r'  +\n', ' \n', text)
+    return text   
+
 def extract_end(text:str, token_limit:int=128) -> str:
     text_paras = text.split("\n\n")
     while encoding.encode(count_words("\n\n".join(text_paras))) > token_limit and len(text_paras) > 0:
@@ -294,6 +300,7 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
             print(next_para)
         
         next_para = next_para[0]["generated_text"]
+        next_para = clean_output(next_para)
         letters = re.findall(r"[a-zA-Z]", next_para)
         rejects = REJECT_LIST
 
@@ -403,8 +410,10 @@ print("---")
 chap_num = 0
 book_chapters = []
 current_wc = 0
+story_so_far = []
+story_so_far = [toc + "\n\n---"]
+    
 for chap in chapter_titles:
-    story_so_far = [toc + "\n\n---"]
     if not chap.startswith("ACT "):
         chap_num += 1
         new_chapter_body = generate_chapter(
