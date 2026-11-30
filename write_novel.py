@@ -6,6 +6,7 @@ import re
 from collections import OrderedDict
 from wordfilter import Wordfilter
 import random
+import textwrap
 
 novel_id = time.time()
 wordfilter = Wordfilter()
@@ -172,9 +173,16 @@ def clean_output(text:str) -> str:
     text = re.sub(r'  +\n', ' \n', text)
     return text   
 
+def clean_chapter(prompt_text:str) -> str:
+    prompt_text = re.sub(r'\n{3,}', '\n\n', prompt_text) 
+    prompt_text = re.sub("\n\n", "¶", prompt_text)
+    prompt_text = re.sub("\n", " ", prompt_text)
+    prompt_text = re.sub("¶", "\n\n", prompt_text)        
+    return prompt_text
+
 def extract_end(text:str, token_limit:int=128) -> str:
     text_paras = text.split("\n\n")
-    while encoding.encode(count_words("\n\n".join(text_paras))) > token_limit and len(text_paras) > 0:
+    while len(encoding.encode("\n\n".join(text_paras))) > token_limit and len(text_paras) > 0:
         text_paras = text_paras[1:]
     if len(text_paras) < 1:
         text_paras = [text[-256:]]
@@ -242,6 +250,11 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
             print(chapter_body)
             print("============")
         prompt_text = chapter_start + intro + chapter_text
+        prompt_text = re.sub(r'\n{3,}', '\n\n', prompt_text) 
+        prompt_text = re.sub("\n\n", "¶", prompt_text)
+        prompt_text = re.sub("\n", " ", prompt_text)
+        prompt_text = re.sub("¶", "\n\n", prompt_text)        
+        prompt_text = textwrap.fill(prompt_text, break_long_words=False)
         prompt_paras = prompt_text.split("\n\n")
         prompt_text = "\n\n".join(prompt_paras[prompt_start:])
         tokens = encoding.encode(prompt_text)
@@ -253,17 +266,17 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
             if len(prompt_paras) > 2:
                 prompt_start += 1
                 prompt_text = "\n\n".join(prompt_paras[prompt_start:])
-                print(f"\t\t truncate to start at paragraph {prompt_start}")
+                #print(f"\t\t truncate to start at paragraph {prompt_start}")
             else:
                 prompt_start = 0
                 if "\n" in prompt_text:
                     prompt_paras = prompt_text.split("\n")
                     prompt_text = "\n".join(prompt_paras[1:])
-                    print(f"\t\ttruncate paragraph to {len(prompt_text)}")
+                    #print(f"\t\ttruncate paragraph to {len(prompt_text)}")
                 else:
                     if len(prompt_text) > 256:
                         prompt_text = prompt_text[256:]
-                        print(f"\t\ttruncate line to {len(prompt_text)}")
+                        #print(f"\t\ttruncate line to {len(prompt_text)}")
             if len(prompt_text) < 256:
                 prompt_text = initial_prompt_text[-256:]
             if len(prompt_text) < 32:
@@ -278,7 +291,7 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
         else:
             prompt_text = prompt_begin + prompt_text
         prompt_text = re.sub(r'\n +\Z', '\n', prompt_text)
-        prompt_text = re.sub(r'\n{3,}\Z', '\n\n', prompt_text)            
+        prompt_text = re.sub(r'\n{3,}\Z', '\n\n', prompt_text)        
 
         inference_args["temperature"] = cur_temperature
 
@@ -376,7 +389,9 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
         intro = ""
 
     print(stats)
-    return f"CHAPTER {to_roman(chapter_number)}: {chapter_title}\n\n" + "".join(chapter_body)
+    chapter_body_text = "".join(chapter_body)
+    chapter_body_text = clean_chapter(chapter_body_text)
+    return f"CHAPTER {to_roman(chapter_number)}: {chapter_title}\n\n" + "".join(chapter_body_text)
 
 
 
@@ -449,7 +464,8 @@ with open(f"output/novel_{str(novel_id)}.txt", "w") as f:
     for ch in book_chapters:
         #f.write(ch["title"])
         #f.write("\n\n")
-        f.write(ch["body"])
+        body_text = textwrap.fill(ch["body"], break_long_words=True)
+        f.write(body_text)
         f.write("\n\n")
 
 print(f"\n\nRunning time: {novel_id_inish - novel_id}, total wordcount: {current_wc}")
