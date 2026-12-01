@@ -254,6 +254,10 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
         prompt_text = chapter_start + intro + chapter_text
         prompt_text = re.sub(r'\n{3,}', '\n\n', prompt_text) 
         prompt_text = re.sub(r'([^\S\n]*\n(?:[^\S\n]*\n)+[^\S\n]*)|[^\S\n]*\n[^\S\n]*', lambda x: x.group(1) or ' ', prompt_text)
+
+        linebreak_ending = False
+        if prompt_text.endswith("\n\n"):
+            linebreak_ending = True
        
         prompt_text = textwrap.fill(prompt_text, break_long_words=False)
         prompt_paras = prompt_text.split("\n\n")
@@ -296,18 +300,21 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
 
         inference_args["temperature"] = cur_temperature
 
+        if linebreak_ending:
+            if not(prompt_text.endswith("\n\n")):
+                prompt_text = prompt_text.rstrip()
+                prompt_text += "\n\n"
+
         if len(prompt_text) < 8:
             print(f"PROMPT EMPTY: {prompt_text}")
             breakpoint()
 
         try:
-            next_para = generator(prompt_text, 
-                        stop_sequence="\n\n", 
+            next_para = generator(prompt_text,
                         return_full_text = False,
                         **inference_args)
         except IndexError:
-            next_para = generator(prompt_text[256:], 
-                        stop_sequence="\n\n", 
+            next_para = generator(prompt_text[256:],
                         return_full_text = False,
                         **inference_args)
         finally:
@@ -334,7 +341,7 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
         if debug:
             print(len(next_para))
 
-        if len(letters) < 1 or any(map(lambda x: x in next_para, rejects)) or wordfilter.blacklisted(next_para):
+        if (len(letters) < 1 and next_para != "\n\n")or any(map(lambda x: x in next_para, rejects)) or wordfilter.blacklisted(next_para):
             print("REJECTION:")
             if len(letters) < 1:
                 print("\tNO LETTERS")
@@ -347,45 +354,43 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
             # if next_para.endswith("\n") and len(chapter_body) > 2 and chapter_body[-2] != "\n":
             #     # chapter_body += [next_para]
             #     next_para = next_para.rstrip(next_para)
-            if "\n" == next_para or "\n\n" == next_para:
-                pass
-            else:
-                if len(next_para.strip()) > 8 and (not next_para.startswith("CHAPTER ")) and (not ("[Illustration" in next_para)):
-                    next_para = re.sub(r'(\n) +\Z', r'\1', next_para)
-                    next_para = re.sub(r'\n{3,}\Z', '\n\n', next_para)
-                    next_para = re.sub(r'.\' \'', '.\'\n\n\'', next_para)
-                    next_para = re.sub(r'." "', '."\n\n"', next_para)
 
-                    chapter_body += [intro + next_para]
-                    chapter_text = "".join(chapter_body)
-                    last_para = chapter_text.split("\n")[-1].strip()
-                    is_dialogue = False
-                    is_dialogue = last_para.startswith("\"") # is dialogue
-                    if (next_para.strip().endswith(".") and False == is_dialogue) or next_para.strip().endswith(".\""):
-                        chapter_body += ["\n\n"]
-                    else:
-                        if count_words(last_para) > paragraph_wc_limit and not is_dialogue:
-                            final_chunk = chapter_body[-1]
-                            final_chunk = final_chunk.rpartition(". ")
-                            final_chunk = final_chunk[0] + ".\n\n" + final_chunk[2]
-                            chapter_body[-1] = final_chunk
-                    
-                    chapter_text = "".join(chapter_body)
-                    chapter_wc = count_words(chapter_text)
-                    if chapter_wc > chapter_wc_limit:
-                        if not is_dialogue:
-                            final_chunk = chapter_body[-1]
-                            final_chunk = final_chunk.rpartition(".")
-                            final_chunk = final_chunk[0] + final_chunk[1]
-                            chapter_body[-1] = final_chunk
-                    stats += [{"temp": cur_temperature, "len": len(next_para)}]
-                    with open(f"output/novel_wip_{str(novel_id)}.jsonl", "a+") as f:
-                        f.write(json.dumps(stats))
-                        f.write("\n")
-                    if cur_temperature > temperature_baseline:
-                        cur_temperature *= 0.9
+            if len(next_para.strip()) > 8 and (not next_para.startswith("CHAPTER ")) and (not ("[Illustration" in next_para)):
+                next_para = re.sub(r'(\n) +\Z', r'\1', next_para)
+                next_para = re.sub(r'\n{3,}\Z', '\n\n', next_para)
+                next_para = re.sub(r'.\' \'', '.\'\n\n\'', next_para)
+                next_para = re.sub(r'." "', '."\n\n"', next_para)
+
+                chapter_body += [intro + next_para]
+                chapter_text = "".join(chapter_body)
+                last_para = chapter_text.split("\n")[-1].strip()
+                is_dialogue = False
+                is_dialogue = last_para.startswith("\"") # is dialogue
+                if (next_para.strip().endswith(".") and False == is_dialogue) or next_para.strip().endswith(".\""):
+                    chapter_body += ["\n\n"]
                 else:
-                    cur_temperature += 0.0261
+                    if count_words(last_para) > paragraph_wc_limit and not is_dialogue:
+                        final_chunk = chapter_body[-1]
+                        final_chunk = final_chunk.rpartition(". ")
+                        final_chunk = final_chunk[0] + ".\n\n" + final_chunk[2]
+                        chapter_body[-1] = final_chunk
+                
+                chapter_text = "".join(chapter_body)
+                chapter_wc = count_words(chapter_text)
+                if chapter_wc > chapter_wc_limit:
+                    if not is_dialogue:
+                        final_chunk = chapter_body[-1]
+                        final_chunk = final_chunk.rpartition(".")
+                        final_chunk = final_chunk[0] + final_chunk[1]
+                        chapter_body[-1] = final_chunk
+                stats += [{"temp": cur_temperature, "len": len(next_para)}]
+                with open(f"output/novel_wip_{str(novel_id)}.jsonl", "a+") as f:
+                    f.write(json.dumps(stats))
+                    f.write("\n")
+                if cur_temperature > temperature_baseline:
+                    cur_temperature *= 0.9
+            else:
+                cur_temperature += 0.0261
 
                 
         keep_going += 1
@@ -394,7 +399,7 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
     print(stats)
     chapter_body_text = "".join(chapter_body)
     chapter_body_text = clean_chapter(chapter_body_text)
-    return f"CHAPTER {to_roman(chapter_number)}: {chapter_title}\n\n" + "".join(chapter_body_text)
+    return f"CHAPTER {to_roman(chapter_number)}: {chapter_title}\n\n" + "".join(chapter_body_text).strip()
 
 
 
@@ -408,7 +413,7 @@ BOOK_TITLE = "THE CONCLUSION OF THE REVOLUTION: A NOVEL"
 #BOOK_TITLE = BOOK_TITLE[-1]
 BOOK_TITLE = "Mizzenmast Hill's Daughter, Mizzenmast Hill: The Murder o' Moby Dick"
 
-toc, chapter_titles = generate_contents(generator, book_title = BOOK_TITLE, num_of_chapters=15)#, book_title = "THE CONCLUSION OF THE REVOLUTION: A NOVEL")
+toc, chapter_titles = generate_contents(generator, book_title = BOOK_TITLE, num_of_chapters=17)#, book_title = "THE CONCLUSION OF THE REVOLUTION: A NOVEL")
 
 # toc = """*** TABLE OF CONTENTS ***
 
@@ -438,10 +443,10 @@ for chap in chapter_titles:
             chap, story_so_far, 
             chapter_number=chap_num, 
             book_title=BOOK_TITLE, 
-            chapter_wc_limit=3000, 
+            chapter_wc_limit=3600, 
             max_para_in_chapter=120,
             toc_text= "CONTENTS\n\n" + toc.partition("CONTENTS")[2].strip())
-        story_so_far += [new_chapter_body]
+        story_so_far += [new_chapter_body.strip()]
         print(new_chapter_body)
         print("--------------")
         book_chapters += [
