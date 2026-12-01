@@ -171,13 +171,12 @@ def clean_output(text:str) -> str:
     text = re.sub(r'\n +', '\n', text)
     text = re.sub(r'\n{3,}', '\n\n', text)
     text = re.sub(r'  +\n', ' \n', text)
+    text = re.sub(r'([^\S\n]*\n(?:[^\S\n]*\n)+[^\S\n]*)|[^\S\n]*\n[^\S\n]*', lambda x: x.group(1) or ' ', text)
     return text   
 
 def clean_chapter(prompt_text:str) -> str:
     prompt_text = re.sub(r'\n{3,}', '\n\n', prompt_text) 
-    prompt_text = re.sub("\n\n", "¶", prompt_text)
-    prompt_text = re.sub("\n", " ", prompt_text)
-    prompt_text = re.sub("¶", "\n\n", prompt_text)        
+    prompt_text = re.sub(r'([^\S\n]*\n(?:[^\S\n]*\n)+[^\S\n]*)|[^\S\n]*\n[^\S\n]*', lambda x: x.group(1) or ' ', prompt_text)
     return prompt_text
 
 def extract_end(text:str, token_limit:int=128) -> str:
@@ -186,7 +185,10 @@ def extract_end(text:str, token_limit:int=128) -> str:
         text_paras = text_paras[1:]
     if len(text_paras) < 1:
         text_paras = [text[-256:]]
-    return "\n\n".join(text_paras)
+    out_text = "\n\n".join(text_paras)
+    if len(out_text) > 1024:
+        out_text = out_text[-1024:]
+    return out_text
 
 INTRO_CLAUSES = [
     "O Muse, recount to me the causes",
@@ -251,14 +253,13 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
             print("============")
         prompt_text = chapter_start + intro + chapter_text
         prompt_text = re.sub(r'\n{3,}', '\n\n', prompt_text) 
-        prompt_text = re.sub("\n\n", "¶", prompt_text)
-        prompt_text = re.sub("\n", " ", prompt_text)
-        prompt_text = re.sub("¶", "\n\n", prompt_text)        
+        prompt_text = re.sub(r'([^\S\n]*\n(?:[^\S\n]*\n)+[^\S\n]*)|[^\S\n]*\n[^\S\n]*', lambda x: x.group(1) or ' ', prompt_text)
+       
         prompt_text = textwrap.fill(prompt_text, break_long_words=False)
         prompt_paras = prompt_text.split("\n\n")
         prompt_text = "\n\n".join(prompt_paras[prompt_start:])
         tokens = encoding.encode(prompt_text)
-        print(f"token length {len(tokens)}")
+        #print(f"token length {len(tokens)}")
         prompt_start = 0
         initial_prompt_text = prompt_text
         while len(tokens) > 512 and len(prompt_text) > 32:
@@ -352,6 +353,8 @@ def generate_chapter(chapter_title, story_so_far:list[str], chapter_number=1, in
                 if len(next_para.strip()) > 8 and (not next_para.startswith("CHAPTER ")) and (not ("[Illustration" in next_para)):
                     next_para = re.sub(r'(\n) +\Z', r'\1', next_para)
                     next_para = re.sub(r'\n{3,}\Z', '\n\n', next_para)
+                    next_para = re.sub(r'.\' \'', '.\'\n\n\'', next_para)
+                    next_para = re.sub(r'." "', '."\n\n"', next_para)
 
                     chapter_body += [intro + next_para]
                     chapter_text = "".join(chapter_body)
@@ -403,7 +406,7 @@ BOOK_TITLE = "THE CONCLUSION OF THE REVOLUTION: A NOVEL"
 #print(BOOK_TITLE)
 
 #BOOK_TITLE = BOOK_TITLE[-1]
-BOOK_TITLE = "Mizzenmast Hill's Daughter, Mizzenmast Hill: A Novel"
+BOOK_TITLE = "Mizzenmast Hill's Daughter, Mizzenmast Hill: The Murder o' Moby Dick"
 
 toc, chapter_titles = generate_contents(generator, book_title = BOOK_TITLE, num_of_chapters=15)#, book_title = "THE CONCLUSION OF THE REVOLUTION: A NOVEL")
 
