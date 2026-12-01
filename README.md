@@ -20,7 +20,7 @@ My particular personal LLM is both tiny and not particularly trained for produci
 
 So most of the work that went into it was in building the apparatus to transform the raw text into something that almost resembles a novel.
 
-Which was quite a lot as it turned out. I don't particularly recommend my method of playing whack-a-mole with each emination of the model that happened to send it off into horrifically tangential trajectories. The best way to do it, at least following my "hit the talled nail" approach, was to just generate-and-test to filter out the 
+Which was quite a lot as it turned out. I don't particularly recommend my method of playing whack-a-mole with each emination of the model that happened to send it off into horrifically tangential trajectories. The best way to do it, at least following my "hit the talled nail" approach, was to just generate-and-test to filter out the failures. It was particularly prone to put long strings of blank spaces. I still haven't quite fixed the newline handling, though the performance improved quite a bit once I added proper word wrapping.
 
 The tiny context length was another limitation. It was hard to keep it on track because it simply couldn't see enough tokens to hold an entire chapter, let alone an entire novel. I had a tremendous amount of bugs just managing the chapter transitions. Also, exceeding the context length on my GPU tended to blue screen the entire computer.
 
